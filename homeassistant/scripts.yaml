@@ -1,0 +1,94 @@
+# Dopisz te skrypty na końcu istniejącego scripts.yaml.
+
+# Nie dodawaj nagłówka script: i nie kasuj swoich istniejących skryptów.
+
+c14_wentylacja_stop:
+  alias: C14 – Stop
+  mode: single
+  sequence:
+    - action: esphome.c14_ustaw_program_nano
+      data:
+        program: 3
+
+c14_wentylacja_bieg_1:
+  alias: C14 – Bieg 1
+  mode: single
+  sequence:
+    - action: esphome.c14_ustaw_program_nano
+      data:
+        program: 2
+
+c14_wentylacja_bieg_2:
+  alias: C14 – Bieg 2
+  mode: single
+  sequence:
+    - action: esphome.c14_ustaw_program_nano
+      data:
+        program: 1
+
+c14_wentylacja_bieg_3:
+  alias: C14 – Bieg 3
+  mode: single
+  sequence:
+    - action: esphome.c14_ustaw_program_nano
+      data:
+        program: 0
+
+c14_wentylacja_harmonogram:
+  alias: C14 – Harmonogram
+  mode: single
+  sequence:
+    - action: esphome.c14_ustaw_program_nano
+      data:
+        program: 4
+
+c14_wentylacja_swiateczny:
+  alias: C14 – Program świąteczny
+  mode: single
+  sequence:
+    - action: esphome.c14_ustaw_program_nano
+      data:
+        program: 5
+
+c14_wentylacja_poza_domem:
+  alias: C14 – Poza domem
+  mode: single
+  sequence:
+    - action: esphome.c14_ustaw_program_nano
+      data:
+        program: 6
+
+
+c14_ogrzewanie_on:
+  alias: C14 – Włącz ogrzewanie
+  mode: single
+  sequence:
+    - action: esphome.c14_ustaw_ogrzewanie_r810
+      data:
+        wlaczone: true
+
+c14_ogrzewanie_off:
+  alias: C14 – Wyłącz ogrzewanie
+  mode: single
+  sequence:
+    - action: esphome.c14_ustaw_ogrzewanie_r810
+      data:
+        wlaczone: false
+
+c14_odczyt_nano:
+  alias: C14 – Odczytaj program NANO
+  mode: single
+  sequence:
+    - action: esphome.c14_odczytaj_rejestry
+      data:
+        adres: 41
+        rejestry: [108]
+
+c14_odczyt_r810:
+  alias: C14 – Odczytaj program R810
+  mode: single
+  sequence:
+    - action: esphome.c14_odczytaj_rejestry
+      data:
+        adres: 11
+        rejestry: [61]

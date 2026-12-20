@@ -1,0 +1,470 @@
+# Nieoficjalna integracja C14: NANO ONE + AERO + R810.
+# Przed podłączeniem przeczytaj README.md i docs/BEZPIECZENSTWO.md.
+# Domyślnie blokuje wszystkie zapisy. Akcje diagnostycznego odczytu są ręczne.
+substitutions:
+  enable_writes: "false"
+
+esphome:
+  name: c14
+  friendly_name: "COMPIT C14"
+
+esp32:
+  board: esp32dev
+  variant: ESP32
+
+logger:
+  level: DEBUG
+
+api:
+  encryption:
+    key: !secret c14_api_key
+  actions:
+    # NANO ONE: 0=bieg 3, 1=bieg 2, 2=bieg 1, 3=stop,
+    # 4=harmonogram, 5=świąteczny, 6=poza domem.
+    - action: ustaw_program_nano
+      variables:
+        program: int
+      then:
+        - lambda: |-
+            if (program < 0 || program > 6) {
+              ESP_LOGW("C14", "Nieprawidlowy program NANO");
+              return;
+            }
+            id(c14_queue).execute(41, 0x57, std::vector<int>{108}, program);
+
+    # R810: ustawienie programu ogrzewania; nie jest to sterowanie
+    # zasilaniem pompy ani przekaźnikiem z pominięciem regulatora.
+    - action: ustaw_ogrzewanie_r810
+      variables:
+        wlaczone: bool
+      then:
+        - lambda: |-
+            id(c14_queue).execute(11, 0x57, std::vector<int>{61},
+              wlaczone ? 0 : 1);
+
+    - action: odczytaj_rejestry
+      variables:
+        adres: int
+        rejestry: int[]
+      then:
+        - lambda: |-
+            id(c14_queue).execute(adres, 0x52, rejestry, 0);
+
+    # Eksperymentalny odczyt T. Nie mylić z rejestrami R/W.
+    - action: odczytaj_telemetrie
+      variables:
+        adres: int
+        rejestry: int[]
+      then:
+        - lambda: |-
+            id(c14_queue).execute(adres, 0x54, rejestry, 0);
+
+ota:
+  - platform: esphome
+    password: !secret c14_ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "C14 Fallback"
+    password: !secret c14_ap_password
+
+captive_portal:
+
+time:
+  - platform: homeassistant
+    id: ha_time
+    timezone: Europe/Warsaw
+
+external_components:
+  # Projekt upstream opisuje NANO COLOR 2. Tutaj używamy wyłącznie
+  # jego encji odczytowych, a sterowanie NANO ONE realizujemy osobno.
+  - source: github://d-lebed/esphome-awenta-auros
+    components: [awenta_auros]
+    refresh: 1d
+
+uart:
+  - id: rs485_bus
+    rx_pin: GPIO16
+    tx_pin: GPIO17
+    baud_rate: 9600
+    data_bits: 8
+    parity: NONE
+    stop_bits: 1
+    rx_buffer_size: 512
+
+    # Konwerter TTL-RS485 z automatycznym przełączaniem kierunku.
+    # Nie włączamy dummy_receiver: biblioteka odbiera dane sama.
+    debug:
+      direction: BOTH
+      dummy_receiver: false
+      after:
+        bytes: 30
+        timeout: 10ms
+      sequence:
+        - lambda: |-
+            if (direction == esphome::uart::UART_DIRECTION_TX) {
+              ESP_LOGI("C14_TX", "Nadawanie UART");
+              UARTDebug::log_hex(direction, bytes, ' ');
+              return;
+            }
+
+            // Nie dekoduj fragmentu ani ramki o błędnej sumie.
+            if (bytes.size() != 30 || bytes[29] != 0x23)
+              return;
+            uint32_t sum = 0;
+            for (size_t i = 0; i < bytes.size(); ++i) {
+              if (i != 2) sum += bytes[i];
+            }
+            if ((sum & 0x7F) != bytes[2])
+              return;
+
+            // R810: parametry bieżące, adres 11.
+            if (bytes[0] == 0xE4 && bytes[1] == 0x21 &&
+                bytes[3] == 0x0B) {
+              float actual = int(bytes[12]) - 20;
+              float target = int(bytes[15]) - 20;
+              float buffer = int(bytes[14]) - 20;
+              float outdoor =
+                (int(bytes[10]) * 128 + int(bytes[11]) - 2000) / 10.0f;
+
+              // Bit odpowiadał zezwoleniu programu ogrzewania
+              // w testach ON/OFF. Nie mierzy pracy fizycznego przekaźnika.
+              bool heating_enabled = (bytes[28] & 0x20) != 0;
+
+              id(r810_temperature).publish_state(actual);
+              id(r810_target_temperature).publish_state(target);
+              id(r810_buffer_temperature).publish_state(buffer);
+              id(r810_outdoor_temperature).publish_state(outdoor);
+              id(r810_pump_enabled).publish_state(heating_enabled);
+
+              ESP_LOGD("R810",
+                "Obieg %.0f C | Wyliczona %.0f C | Bufor %.0f C | Zewn %.1f C | Zezwolenie %s",
+                actual, target, buffer, outdoor,
+                heating_enabled ? "ON" : "OFF");
+            }
+
+            // NANO ONE: program i bieg z ramki stanu, adres 41.
+            if (bytes[0] == 0xE4 && bytes[1] == 0x21 &&
+                bytes[3] == 0x29) {
+              const char* programs[] = {
+                "Reczny - bieg 3", "Reczny - bieg 2",
+                "Reczny - bieg 1", "Reczny - bieg 0",
+                "Wedlug zegara", "Program swiateczny",
+                "Poza domem", "Nieznany"
+              };
+              uint8_t program = bytes[27] & 0x07;
+              uint8_t speed = (bytes[28] >> 1) & 0x03;
+              id(nano_program).publish_state(programs[program]);
+              ESP_LOGD("NANO", "Program: %s | Bieg: %u",
+                programs[program], static_cast<unsigned>(speed));
+            }
+
+            // AERO: rzeczywisty stan wietrzenia, adres 99.
+            if (bytes[0] == 0xE4 && bytes[1] == 0x21 &&
+                bytes[3] == 0x63) {
+              bool airing = bytes[8] == 0x14;
+              id(nano_airing_active).publish_state(airing);
+              ESP_LOGD("AERO", "Wietrzenie: %s | Moc zadana: %u%%",
+                airing ? "ON" : "OFF", static_cast<unsigned>(bytes[22]));
+            }
+
+            // Ramka nastaw NANO: czas wietrzenia w minutach.
+            if (bytes[0] == 0xE3 && bytes[1] == 0x44 &&
+                bytes[3] == 0x29 && bytes[4] == 0x3B) {
+              id(nano_airing_time).publish_state(bytes[8]);
+            }
+
+            // Odpowiedzi R/T/W dla naszego adresu logicznego 112 (F0).
+            // Dekodowanie wartości surowej nie zakłada jednostki fizycznej.
+            if (bytes[0] == 0xF0 &&
+                (bytes[1] == 0x72 || bytes[1] == 0x74 ||
+                 bytes[1] == 0x77)) {
+              ESP_LOGI("C14_RX", "Odpowiedz cmd=%c z adresu=%u",
+                bytes[1], static_cast<unsigned>(bytes[3]));
+              for (int i = 0; i < 6; ++i) {
+                int p = 5 + i * 4;
+                int reg = int(bytes[p]) * 128 + int(bytes[p + 1]);
+                if (reg == 0) continue;
+                int value = int(bytes[p + 2]) * 128 +
+                            int(bytes[p + 3]) - 2000;
+                ESP_LOGI("C14_RX", "R%d = %d", reg, value);
+              }
+              UARTDebug::log_hex(direction, bytes, ' ');
+            }
+
+            // NANO ONE pozostaje jedynym MASTER.
+            // Wysyłamy co najwyżej jedną kolejowaną operację
+            // po prawidłowej ramce F0 44 ... 29.
+            if (bytes[0] == 0xF0 && bytes[1] == 0x44 &&
+                bytes[3] == 0x29 && id(c14_pending)) {
+              id(c14_pending) = false;
+              if (millis() - id(c14_requested_at) <= 10000 &&
+                  !id(c14_send_once).is_running()) {
+                id(c14_send_once).execute();
+              } else {
+                ESP_LOGW("C14", "Wygaslo oczekiwanie na okno");
+              }
+            }
+
+awenta_auros:
+  id: awenta_hub
+  uart_id: rs485_bus
+
+sensor:
+  - platform: awenta_auros
+    target_temperature:
+      name: "Temperatura zadana"
+    room_temperature:
+      name: "Temperatura pokojowa"
+    room_humidity:
+      name: "Wilgotność pokojowa"
+    supply_temperature:
+      name: "Temperatura nawiewu"
+    target_fan_speed:
+      name: "Zadana prędkość wentylacji"
+    exhaust_fan_speed:
+      name: "Prędkość wentylatora wywiewu"
+
+    # Poniższe pola na instalacji referencyjnej bywały błędne/unknown.
+    # Nie rejestrujemy ich domyślnie w HA ani nie używamy do automatyki.
+    intake_temperature:
+      name: "Temperatura czerpni"
+      disabled_by_default: true
+    exhaust_temperature:
+      name: "Temperatura wyrzutni"
+      disabled_by_default: true
+    extract_temperature:
+      name: "Temperatura wywiewu"
+      disabled_by_default: true
+    preheater_temperature:
+      name: "Temperatura nagrzewnicy"
+      disabled_by_default: true
+    supply_target_temperature:
+      name: "Temperatura zadana nawiewu"
+      disabled_by_default: true
+    supply_fan_speed:
+      name: "Prędkość wentylatora nawiewu"
+      disabled_by_default: true
+    supply_efficiency:
+      name: "Sprawność odzysku nawiewu"
+      disabled_by_default: true
+    exhaust_efficiency:
+      name: "Sprawność odzysku wywiewu"
+      disabled_by_default: true
+
+  - platform: template
+    name: "R810 Temperatura podlogowki"
+    id: r810_temperature
+    device_class: temperature
+    state_class: measurement
+    unit_of_measurement: "°C"
+    accuracy_decimals: 0
+    update_interval: never
+
+  - platform: template
+    name: "R810 Temperatura wyliczona"
+    id: r810_target_temperature
+    device_class: temperature
+    state_class: measurement
+    unit_of_measurement: "°C"
+    accuracy_decimals: 0
+    update_interval: never
+
+  - platform: template
+    name: "R810 Temperatura zewnetrzna"
+    id: r810_outdoor_temperature
+    device_class: temperature
+    state_class: measurement
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    update_interval: never
+
+  - platform: template
+    name: "R810 Temperatura ochrony bufora"
+    id: r810_buffer_temperature
+    device_class: temperature
+    state_class: measurement
+    unit_of_measurement: "°C"
+    accuracy_decimals: 0
+    update_interval: never
+
+  - platform: template
+    name: "Czas wietrzenia"
+    id: nano_airing_time
+    unit_of_measurement: "min"
+    accuracy_decimals: 0
+    icon: mdi:timer-outline
+    update_interval: never
+
+binary_sensor:
+  - platform: awenta_auros
+    bypass_position:
+      name: "Bypass otwarty"
+    cooling_demand:
+      name: "Zapotrzebowanie na chłodzenie"
+    schedule_mode:
+      name: "Tryb harmonogramu"
+    config_fireplace_mode:
+      name: "Tryb kominkowy"
+    config_airing:
+      name: "Wietrzenie"
+      disabled_by_default: true
+
+  - platform: template
+    name: "Wietrzenie aktywne"
+    id: nano_airing_active
+    icon: mdi:weather-windy
+
+  # Nazwa zachowana dla zgodności z dashboardem instalacji referencyjnej.
+  - platform: template
+    name: "R810 Pompa podlogowki"
+    id: r810_pump_enabled
+    icon: mdi:pump
+
+text_sensor:
+  - platform: awenta_auros
+    active_fan_speed:
+      name: "Aktualny bieg wentylacji"
+    thermostat_mode:
+      name: "Tryb termostatu"
+    config_season_mode:
+      name: "Tryb sezonowy"
+    config_fan_speed:
+      name: "Ustawiony bieg wentylacji"
+      disabled_by_default: true
+    config_bypass_mode:
+      name: "Tryb bypassu"
+      disabled_by_default: true
+    config_ghe_mode:
+      name: "Tryb GWC"
+      disabled_by_default: true
+
+  - platform: template
+    name: "Program pracy NANO"
+    id: nano_program
+    icon: mdi:calendar-clock
+    update_interval: never
+
+globals:
+  - id: c14_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: c14_requested_at
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: c14_address
+    type: int
+    restore_value: no
+    initial_value: '41'
+  - id: c14_command
+    type: int
+    restore_value: no
+    initial_value: '0x52'
+  - id: c14_registers
+    type: std::vector<int>
+    restore_value: no
+    initial_value: '{}'
+  - id: c14_value
+    type: int
+    restore_value: no
+    initial_value: '0'
+
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          if (id(c14_pending) &&
+              millis() - id(c14_requested_at) > 10000) {
+            id(c14_pending) = false;
+            ESP_LOGW("C14", "Brak okna komunikacyjnego; zadanie anulowane");
+          }
+
+script:
+  # Jedna wspólna kolejka. Nie ma publicznej funkcji dowolnego zapisu.
+  - id: c14_queue
+    mode: single
+    parameters:
+      address: int
+      command: int
+      registers: int[]
+      value: int
+    then:
+      - lambda: |-
+          if (address != 41 && address != 11 && address != 99)
+            return;
+          if (registers.empty() || registers.size() > 6)
+            return;
+          for (int r : registers) {
+            if (r < 1 || r > 16383) return;
+          }
+          if (command != 0x52 && command != 0x54 && command != 0x57)
+            return;
+
+          if (command == 0x57) {
+            if (!${enable_writes}) {
+              ESP_LOGW("C14", "Zapisy zablokowane: enable_writes=false");
+              return;
+            }
+            bool nano = address == 41 && registers.size() == 1 &&
+                        registers[0] == 108 && value >= 0 && value <= 6;
+            bool r810 = address == 11 && registers.size() == 1 &&
+                        registers[0] == 61 && (value == 0 || value == 1);
+            if (!nano && !r810) {
+              ESP_LOGW("C14", "Zapis poza zakresem dozwolonych operacji");
+              return;
+            }
+          }
+          if (id(c14_pending) || id(c14_send_once).is_running()) {
+            ESP_LOGW("C14", "Magistrala zajeta; zadanie odrzucone");
+            return;
+          }
+          id(c14_address) = address;
+          id(c14_command) = command;
+          id(c14_registers).assign(registers.begin(), registers.end());
+          id(c14_value) = value;
+          id(c14_requested_at) = millis();
+          id(c14_pending) = true;
+          ESP_LOGI("C14", "Oczekiwanie na okno iNext: adres=%d cmd=%c",
+            address, command);
+
+  - id: c14_send_once
+    mode: single
+    then:
+      - delay: 40ms
+      - uart.write:
+          id: rs485_bus
+          data: !lambda |-
+            // 30 bajtów, 6 czterobajtowych pól, suma modulo 128.
+            // Dla R/T wysyłamy wartość zerową (kod 0F 50).
+            // Dla W tylko pierwszy rejestr może zawierać wartość.
+            std::vector<uint8_t> f(30, 0);
+            f[0] = 0x80 + id(c14_address);
+            f[1] = id(c14_command);
+            f[3] = 0x70;
+            f[29] = 0x23;
+
+            for (int i = 0; i < 6; ++i) {
+              int p = 5 + i * 4;
+              int r = i < int(id(c14_registers).size()) ?
+                      id(c14_registers)[i] : 0;
+              int v = 2000;
+              if (i == 0 && id(c14_command) == 0x57)
+                v += id(c14_value);
+              f[p] = r / 128;
+              f[p + 1] = r % 128;
+              f[p + 2] = v / 128;
+              f[p + 3] = v % 128;
+            }
+            uint32_t sum = 0;
+            for (int i = 0; i < 30; ++i) {
+              if (i != 2) sum += f[i];
+            }
+            f[2] = sum & 0x7F;
+
+            ESP_LOGI("C14", "Wyslano cmd=%c adres=%d",
+              id(c14_command), id(c14_address));
+            return f;

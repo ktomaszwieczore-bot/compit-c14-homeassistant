@@ -1,0 +1,462 @@
+# Dashboard Home Assistant — COMPIT C14
+# Wklej jako pełną konfigurację NOWEGO dashboardu, nie do configuration.yaml.
+# Karty natywne HA, bez HACS. Przykładowy prefiks encji:
+# compit_c14_*. Identyfikatory encji
+# są wyprowadzone z nazw ESPHome; w razie różnic należy podmienić ich identyfikatory.
+# Sterowanie wymaga skryptów z pliku homeassistant/scripts.yaml.
+# Skrypty używają działającej akcji esphome.c14_ustaw_program_nano (R108).
+title: COMPIT C14
+views:
+  - title: Dom i wentylacja
+    path: przeglad
+    icon: mdi:home-thermometer-outline
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Rekuperacja
+            icon: mdi:air-filter
+            heading_style: title
+          - type: tile
+            entity: sensor.compit_c14_aktualny_bieg_wentylacji
+            name: Aktualny bieg
+            icon: mdi:fan
+            color: cyan
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: sensor.compit_c14_program_pracy_nano
+            name: Program NANO
+            icon: mdi:calendar-clock
+            color: blue
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: gauge
+            entity: sensor.compit_c14_zadana_predkosc_wentylacji
+            name: Moc zadana
+            min: 0
+            max: 100
+            needle: true
+            segments:
+              - from: 0
+                color: "#94a3b8"
+              - from: 25
+                color: "#38bdf8"
+              - from: 60
+                color: "#14b8a6"
+              - from: 90
+                color: "#a78bfa"
+            grid_options:
+              columns: 6
+              rows: 3
+          - type: gauge
+            entity: sensor.compit_c14_predkosc_wentylatora_wywiewu
+            name: Wywiew
+            min: 0
+            max: 100
+            needle: true
+            segments:
+              - from: 0
+                color: "#94a3b8"
+              - from: 25
+                color: "#38bdf8"
+              - from: 60
+                color: "#14b8a6"
+              - from: 90
+                color: "#a78bfa"
+            grid_options:
+              columns: 6
+              rows: 3
+          - type: heading
+            heading: Sterowanie wentylacją
+            icon: mdi:fan-auto
+            heading_style: subtitle
+          - type: button
+            entity: script.c14_wentylacja_stop
+            name: Stop
+            icon: mdi:fan-off
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.c14_wentylacja_stop
+              confirmation:
+                text: Zatrzymać wentylację (bieg 0)?
+            grid_options:
+              columns: 3
+              rows: 2
+          - type: button
+            entity: script.c14_wentylacja_bieg_1
+            name: Bieg 1
+            icon: mdi:fan-speed-1
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.c14_wentylacja_bieg_1
+            grid_options:
+              columns: 3
+              rows: 2
+          - type: button
+            entity: script.c14_wentylacja_bieg_2
+            name: Bieg 2
+            icon: mdi:fan-speed-2
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.c14_wentylacja_bieg_2
+            grid_options:
+              columns: 3
+              rows: 2
+          - type: button
+            entity: script.c14_wentylacja_bieg_3
+            name: Bieg 3
+            icon: mdi:fan-speed-3
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.c14_wentylacja_bieg_3
+            grid_options:
+              columns: 3
+              rows: 2
+          - type: button
+            entity: script.c14_wentylacja_harmonogram
+            name: Harmonogram
+            icon: mdi:calendar-clock
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.c14_wentylacja_harmonogram
+            grid_options:
+              columns: 4
+              rows: 2
+          - type: button
+            entity: script.c14_wentylacja_swiateczny
+            name: Świąteczny
+            icon: mdi:party-popper
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.c14_wentylacja_swiateczny
+            grid_options:
+              columns: 4
+              rows: 2
+          - type: button
+            entity: script.c14_wentylacja_poza_domem
+            name: Poza domem
+            icon: mdi:home-export-outline
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.c14_wentylacja_poza_domem
+            grid_options:
+              columns: 4
+              rows: 2
+          - type: heading
+            heading: Tryb i funkcje
+            icon: mdi:tune-variant
+            heading_style: subtitle
+          - type: tile
+            entity: binary_sensor.compit_c14_wietrzenie_aktywne
+            name: Wietrzenie
+            icon: mdi:weather-windy
+            color: cyan
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: sensor.compit_c14_czas_wietrzenia
+            name: Czas wietrzenia
+            icon: mdi:timer-outline
+            color: cyan
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: binary_sensor.compit_c14_bypass_otwarty
+            name: Bypass
+            icon: mdi:valve
+            color: blue
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: binary_sensor.compit_c14_tryb_kominkowy
+            name: Tryb kominkowy
+            icon: mdi:fireplace
+            color: orange
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: binary_sensor.compit_c14_tryb_harmonogramu
+            name: Harmonogram
+            icon: mdi:calendar-check
+            color: blue
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: sensor.compit_c14_tryb_sezonowy
+            name: Sezon
+            icon: mdi:weather-partly-snowy
+            color: blue
+            grid_options:
+              columns: 6
+              rows: 1
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Podłogówka
+            icon: mdi:heating-coil
+            heading_style: title
+          - type: tile
+            entity: binary_sensor.compit_c14_r810_pompa_podlogowki
+            name: Zezwolenie ogrzewania
+            icon: mdi:pump
+            color: orange
+            grid_options:
+              columns: 12
+              rows: 1
+          - type: button
+            entity: script.c14_ogrzewanie_on
+            name: Włącz ogrzewanie
+            icon: mdi:power-on
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.c14_ogrzewanie_on
+            grid_options:
+              columns: 6
+              rows: 2
+          - type: button
+            entity: script.c14_ogrzewanie_off
+            name: Wyłącz ogrzewanie
+            icon: mdi:power-off
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.c14_ogrzewanie_off
+              confirmation:
+                text: Wyłączyć programowo ogrzewanie podłogowe?
+            grid_options:
+              columns: 6
+              rows: 2
+          - type: tile
+            entity: sensor.compit_c14_r810_temperatura_podlogowki
+            name: Temperatura obiegu
+            icon: mdi:thermometer
+            color: orange
+            grid_options:
+              columns: 6
+              rows: 2
+            vertical: true
+          - type: tile
+            entity: sensor.compit_c14_r810_temperatura_wyliczona
+            name: Wyliczona z krzywej
+            icon: mdi:chart-line
+            color: amber
+            grid_options:
+              columns: 6
+              rows: 2
+            vertical: true
+          - type: tile
+            entity: sensor.compit_c14_r810_temperatura_zewnetrzna
+            name: Na zewnątrz
+            icon: mdi:weather-partly-cloudy
+            color: blue
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: sensor.compit_c14_r810_temperatura_ochrony_bufora
+            name: Bufor (ochrona)
+            icon: mdi:water-boiler
+            color: orange
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: history-graph
+            title: Temperatura obiegu · 24 h
+            hours_to_show: 24
+            entities:
+              - entity: sensor.compit_c14_r810_temperatura_podlogowki
+                name: Odczyt
+              - entity: sensor.compit_c14_r810_temperatura_wyliczona
+                name: Wyliczona
+            grid_options:
+              columns: 12
+              rows: auto
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Klimat w domu
+            icon: mdi:home-thermometer
+            heading_style: title
+          - type: tile
+            entity: sensor.compit_c14_temperatura_pokojowa
+            name: Pokój · NANO
+            icon: mdi:home-thermometer-outline
+            color: amber
+            vertical: true
+            grid_options:
+              columns: 6
+              rows: 2
+          - type: tile
+            entity: sensor.compit_c14_temperatura_zadana
+            name: Zadana pokojowa
+            icon: mdi:thermometer-check
+            color: orange
+            vertical: true
+            grid_options:
+              columns: 6
+              rows: 2
+          - type: tile
+            entity: sensor.compit_c14_wilgotnosc_pokojowa
+            name: Wilgotność
+            icon: mdi:water-percent
+            color: blue
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: sensor.compit_c14_tryb_termostatu
+            name: Termostat
+            icon: mdi:thermostat
+            color: orange
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: sensor.compit_c14_temperatura_nawiewu
+            name: Temperatura nawiewu
+            icon: mdi:thermometer-chevron-up
+            color: cyan
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: binary_sensor.compit_c14_zapotrzebowanie_na_chlodzenie
+            name: Chłodzenie
+            icon: mdi:snowflake
+            color: blue
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: history-graph
+            title: Temperatura domu · 24 h
+            hours_to_show: 24
+            entities:
+              - entity: sensor.compit_c14_temperatura_pokojowa
+                name: Pokój
+              - entity: sensor.compit_c14_temperatura_zadana
+                name: Zadana
+              - entity: sensor.compit_c14_temperatura_nawiewu
+                name: Nawiew
+            grid_options:
+              columns: 12
+              rows: auto
+          - type: history-graph
+            title: Wilgotność · 24 h
+            hours_to_show: 24
+            entities:
+              - entity: sensor.compit_c14_wilgotnosc_pokojowa
+                name: Wilgotność
+            grid_options:
+              columns: 12
+              rows: auto
+
+  - title: Diagnostyka
+    path: diagnostyka
+    icon: mdi:tools
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Rejestry C14
+            icon: mdi:serial-port
+            heading_style: title
+          - type: button
+            entity: script.c14_odczyt_nano
+            name: Odczytaj program NANO
+            icon: mdi:calendar-search
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.c14_odczyt_nano
+            grid_options:
+              columns: 6
+              rows: 2
+          - type: button
+            entity: script.c14_odczyt_r810
+            name: Odczytaj R810
+            icon: mdi:pump
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.c14_odczyt_r810
+            grid_options:
+              columns: 6
+              rows: 2
+          - type: markdown
+            content: Odpowiedzi na odczyt rejestrów znajdziesz w logach ESPHome.
+            grid_options:
+              columns: 12
+              rows: auto
+          - type: entities
+            title: Stany sterowników
+            show_header_toggle: false
+            entities:
+              - entity: sensor.compit_c14_program_pracy_nano
+                name: NANO – program
+              - entity: sensor.compit_c14_aktualny_bieg_wentylacji
+                name: AERO – aktualny bieg
+              - entity: binary_sensor.compit_c14_wietrzenie_aktywne
+                name: AERO – wietrzenie rzeczywiste
+              - entity: binary_sensor.compit_c14_r810_pompa_podlogowki
+                name: R810 – zezwolenie ogrzewania
+            grid_options:
+              columns: 12
+              rows: auto
+      - type: grid
+        cards:
+          - type: heading
+            heading: Odczyty eksperymentalne
+            icon: mdi:information-outline
+            heading_style: title
+          - type: markdown
+            content: |
+              Niektóre odczyty AERO (czerpnia, wyrzutnia, wywiew, nagrzewnica,
+              moc nawiewu i sprawność) są domyślnie wyłączone.
+              W razie potrzeby można je włączyć na stronie urządzenia
+              ESPHome w HA. Nie wykorzystuj ich do automatycznego sterowania
+              bez porównania z rzeczywistymi wskazaniami.
+            grid_options:
+              columns: 12
+              rows: auto
